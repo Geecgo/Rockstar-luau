@@ -1,0 +1,1 @@
+game.CoreGui.RockstarExplorer:Destroy()
