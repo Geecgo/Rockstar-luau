@@ -1,14 +1,11 @@
--- ROCKSTAR | Explorer + Properties (read-only), all in one script.
---
--- 1. Paste into a LocalScript in StarterPlayer > StarterPlayerScripts. That shows the window.
--- 2. To also see ServerStorage and ServerScriptService, paste this SAME script into a
---    normal Script in ServerScriptService. Roblox never sends those two to players, so
---    only a server script can read them. It answers the game's owner and nobody else.
---
--- Drag the header to move it, X closes it, RightShift shows/hides it.
+--[[ ROCKSTAR | Explorer + Properties (read-only), all in one script. ]]
+--[[ Paste the whole thing into Studio's command bar and press Enter. Pasting it again restarts it. ]]
+--[[ It also works as a LocalScript in StarterPlayerScripts if you want it inside the running game. ]]
+--[[ Drag the header to move it, X closes it, RightShift shows/hides it. ]]
+--[[ To remove it completely, run:  _G.CloseRockstar() ]]
 
 local TOGGLE_KEY = Enum.KeyCode.RightShift
-local OWNER_ONLY = true -- false = every player in your game gets the window
+local OWNER_ONLY = true --[[ false = every player in your game gets the window ]]
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -16,6 +13,9 @@ local RunService = game:GetService("RunService")
 local CollectionService = game:GetService("CollectionService")
 
 local REMOTE_NAME = "RockstarExplorerRemote"
+local COMMAND_BAR = script == nil --[[ only the command bar has no script object ]]
+local EDITING = not RunService:IsRunning()
+local SEES_SERVER = COMMAND_BAR and (EDITING or RunService:IsServer())
 
 local function isOwner(player)
 	if RunService:IsStudio() then
@@ -30,7 +30,7 @@ local function isOwner(player)
 	return ok and rank == 255
 end
 
----------------------------------------------------------------- reading properties
+--[[ reading properties ]]
 
 local FALLBACK = {
 	"Name", "Parent", "Archivable", "Position", "Size", "Orientation", "Color", "Material",
@@ -39,7 +39,7 @@ local FALLBACK = {
 
 local classProps = {}
 
--- Asks Roblox which properties a class has: { {category, name}, ... }
+--[[ Asks Roblox which properties a class has: { {category, name}, ... } ]]
 local function propsOf(className)
 	local cached = classProps[className]
 	if cached then
@@ -83,7 +83,7 @@ local function num(n)
 	return if s == "-0" then "0" else s
 end
 
--- Value -> text, plus a colour when there is one to show.
+--[[ Value -> text, plus a colour when there is one to show. ]]
 local function show(v)
 	local t = typeof(v)
 	if v == nil then
@@ -116,7 +116,7 @@ local function read(inst, name)
 	end)
 end
 
--- Every readable row for one instance: { {category, name, get}, ... }
+--[[ Every readable row for one instance: { {category, name, get}, ... } ]]
 local function rowsFor(inst)
 	local rows = {
 		{ category = " Instance", name = "ClassName", get = function() return inst.ClassName end },
@@ -149,9 +149,9 @@ local function rowsFor(inst)
 	return rows
 end
 
----------------------------------------------------------------- server half
+--[[ server half ]]
 
-if RunService:IsServer() then
+if not COMMAND_BAR and RunService:IsServer() then
 	local ROOTS = { game:GetService("ServerScriptService"), game:GetService("ServerStorage") }
 	local idOf, instOf, nextId = {}, {}, 0
 
@@ -219,10 +219,10 @@ if RunService:IsServer() then
 	return
 end
 
----------------------------------------------------------------- client half
+--[[ client half ]]
 
 local player = Players.LocalPlayer
-if OWNER_ONLY and not isOwner(player) then
+if not COMMAND_BAR and OWNER_ONLY and not isOwner(player) then
 	return
 end
 
@@ -302,10 +302,17 @@ local function line(icon, s, x1, y1, x2, y2, width, color)
 	return f
 end
 
----------------------------------------------------------------- window
+--[[ window ]]
 
-local playerGui = player:WaitForChild("PlayerGui")
-local oldGui = playerGui:FindFirstChild("RockstarExplorer")
+if COMMAND_BAR and EDITING then --[[ earlier version left this behind when run from the command bar ]]
+	local leftover = ReplicatedStorage:FindFirstChild(REMOTE_NAME)
+	if leftover then
+		leftover:Destroy()
+	end
+end
+
+local guiParent = if COMMAND_BAR then game:GetService("CoreGui") else player:WaitForChild("PlayerGui")
+local oldGui = guiParent:FindFirstChild("RockstarExplorer")
 if oldGui then
 	oldGui:Destroy()
 end
@@ -336,7 +343,7 @@ box(head, 0, HEADER - 1, WIDTH, 1, WHITE, 5).BackgroundTransparency = 0.93
 local tile = box(head, 12, 9, 28, 28, BLUE, 5)
 tile.BackgroundTransparency = 0.86
 round(tile, UDim.new(0, 8))
-do -- tree icon
+do --[[ tree icon ]]
 	local s = 15 / 24
 	local icon = box(tile, 6.5, 6.5, 15, 15, nil, 5)
 	line(icon, s, 4, 4, 13, 4, 2, BLUE_HI)
@@ -380,7 +387,7 @@ box(propBar, 0, 0, WIDTH, 1, WHITE, 5).BackgroundTransparency = 0.93
 box(propBar, 0, 29, WIDTH, 1, WHITE, 5).BackgroundTransparency = 0.93
 local propTitle = label(propBar, "Properties", SEMIBOLD, 15, TITLE, 14, 0, WIDTH - 28, 30)
 
----------------------------------------------------------------- scrolling list that only draws visible rows
+--[[ scrolling list that only draws visible rows ]]
 
 local function makeList(y, h, makeRow, drawRow)
 	local scroll = box(win, 6, y, WIDTH - 12, h, nil, 4, "ScrollingFrame")
@@ -437,7 +444,7 @@ local function makeList(y, h, makeRow, drawRow)
 	return list
 end
 
----------------------------------------------------------------- class badges
+--[[ class badges ]]
 
 local KINDS = {
 	{ "Script$", rgb(120, 180, 255) },
@@ -481,25 +488,25 @@ local function badgeFor(class)
 	return b
 end
 
----------------------------------------------------------------- tree data
--- A node is { key, depth, name, class, inst? , id?, kids? , message? }.
--- inst = something this client can see, id = something only the server can see.
+--[[ tree data ]]
+--[[ A node is { key, depth, name, class, inst? , id?, kids? , message? }. ]]
+--[[ inst = something this client can see, id = something only the server can see. ]]
 
 local LOCAL_ROOTS = {
 	"Workspace", "Players", "Lighting", "MaterialService", "ReplicatedFirst", "ReplicatedStorage",
 	"ServerScriptService", "ServerStorage", "StarterGui", "StarterPack", "StarterPlayer",
 	"Teams", "SoundService", "TextChatService",
 }
-local SERVER_ONLY = { ServerScriptService = true, ServerStorage = true }
+local SERVER_ONLY = if SEES_SERVER then {} else { ServerScriptService = true, ServerStorage = true }
 
 local remote = nil
-local serverRoots = {} -- name -> node info from the server
-local serverKids = {} -- id -> list from the server
-local expanded = {} -- key -> true
-local selected = nil -- node
+local serverRoots = {} --[[ name -> node info from the server ]]
+local serverKids = {} --[[ id -> list from the server ]]
+local expanded = {} --[[ key -> true ]]
+local selected = nil --[[ node ]]
 local nodes = {}
 local treeDirty = true
-local matches = nil -- set of instances while searching
+local matches = nil --[[ set of instances while searching ]]
 
 local function byName(list)
 	for i, item in list do
@@ -568,7 +575,7 @@ local function rebuildTree()
 			else
 				table.insert(nodes, { key = name, depth = 0, name = name, class = name, kids = true, locked = true })
 				if expanded[name] then
-					addMessage(1, "Add this script to ServerScriptService")
+					addMessage(1, if COMMAND_BAR then "Press Stop, then run this again" else "Add this script to ServerScriptService")
 				end
 			end
 		elseif not matches or matches[service] then
@@ -603,10 +610,10 @@ local function fetchKids(id)
 	end)
 end
 
----------------------------------------------------------------- properties
+--[[ properties ]]
 
-local propRows = {} -- everything for the selected object
-local propView = {} -- what is on screen, with category headers
+local propRows = {} --[[ everything for the selected object ]]
+local propView = {} --[[ what is on screen, with category headers ]]
 local collapsed = {}
 local propList
 
@@ -642,7 +649,7 @@ local function loadProps()
 			local ok, list = pcall(function()
 				return remote:InvokeServer("props", node.id)
 			end)
-			if selected == node then -- ignore the answer if something else was clicked meanwhile
+			if selected == node then --[[ ignore the answer if something else was clicked meanwhile ]]
 				propRows = if ok and list then list else {}
 				layoutProps()
 			end
@@ -691,7 +698,7 @@ end, function(row, index)
 	end
 	local text, color = item.text, item.color
 	if item.get then
-		text, color = show(item.get()) -- read again on every draw, so values stay live
+		text, color = show(item.get()) --[[ read again on every draw, so values stay live ]]
 	end
 	row.name.FontFace = REGULAR
 	row.name.TextColor3 = MUTED
@@ -706,7 +713,7 @@ end, function(row, index)
 	end
 end)
 
----------------------------------------------------------------- tree rows
+--[[ tree rows ]]
 
 local function toggle(node)
 	if node.message or matches then
@@ -794,7 +801,7 @@ end, function(row, index)
 	row.name.TextColor3 = if node.message then AMBER elseif isSelected then BLUE_HI else TEXT
 end)
 
----------------------------------------------------------------- search
+--[[ search ]]
 
 local searchId = 0
 search:GetPropertyChangedSignal("Text"):Connect(function()
@@ -816,7 +823,7 @@ search:GetPropertyChangedSignal("Text"):Connect(function()
 						if count < 500 and string.find(string.lower(inst.Name), query, 1, true) then
 							count += 1
 							local at = inst
-							while at and at ~= game and not found[at] do -- keep its parents too
+							while at and at ~= game and not found[at] do --[[ keep its parents too ]]
 								found[at] = true
 								at = at.Parent
 							end
@@ -837,7 +844,7 @@ search.FocusLost:Connect(function()
 	searchLine.Color, searchLine.Transparency = WHITE, 0.93
 end)
 
----------------------------------------------------------------- staying live
+--[[ staying live ]]
 
 local connections = {}
 local alive = true
@@ -864,7 +871,7 @@ local function refreshServer()
 	end)
 	if ok and roots then
 		for name, info in roots do
-			if expanded[name] then -- it was open while still locked
+			if expanded[name] then --[[ it was open while still locked ]]
 				expanded[name] = nil
 				expanded[info.id] = true
 			end
@@ -880,6 +887,9 @@ local function refreshServer()
 end
 
 task.spawn(function()
+	if SEES_SERVER then
+		return
+	end
 	remote = ReplicatedStorage:WaitForChild(REMOTE_NAME, 15)
 	while alive and remote do
 		if win.Visible then
@@ -897,7 +907,7 @@ task.spawn(function()
 	while alive do
 		if win.Visible then
 			ticks += 1
-			if treeDirty or ticks % 10 == 0 then -- the slow pass catches renames
+			if treeDirty or ticks % 10 == 0 then --[[ the slow pass catches renames ]]
 				rebuildTree()
 			end
 			local inst = selected and selected.inst
@@ -913,7 +923,7 @@ task.spawn(function()
 	end
 end)
 
----------------------------------------------------------------- snow
+--[[ snow ]]
 
 local SNOW_H = HEIGHT - HEADER
 local snow = box(win, 0, HEADER, WIDTH, SNOW_H, nil, 2)
@@ -925,7 +935,7 @@ for _ = 1, math.round(WIDTH * SNOW_H / 4200) do
 	local r = 0.6 + depth * 2.1
 	local dot = box(snow, 0, 0, r * 2, r * 2, SNOW, 2)
 	dot.AnchorPoint = Vector2.new(0.5, 0.5)
-	dot.BackgroundTransparency = 1 - (0.25 + depth * 0.6) * 0.3 -- softer than the Game tab, so text stays readable
+	dot.BackgroundTransparency = 1 - (0.25 + depth * 0.6) * 0.3 --[[ softer than the Game tab, so text stays readable ]]
 	round(dot, FULL)
 	table.insert(flakes, {
 		dot = dot, depth = depth, r = r, x = rng:NextNumber(0, WIDTH), y = rng:NextNumber(0, SNOW_H),
@@ -960,7 +970,7 @@ table.insert(connections, RunService.RenderStepped:Connect(function(delta)
 	end
 end))
 
----------------------------------------------------------------- open, close, drag
+--[[ open, close, drag ]]
 
 local HOVER = TweenInfo.new(0.15)
 local function setHover(on)
@@ -1020,14 +1030,22 @@ table.insert(connections, UserInputService.InputBegan:Connect(function(input, pr
 	end
 end))
 
+local function closeRockstar()
+	gui:Destroy()
+end
+_G.CloseRockstar = closeRockstar
+
 gui.Destroying:Connect(function()
 	alive = false
+	if _G.CloseRockstar == closeRockstar then
+		_G.CloseRockstar = nil
+	end
 	for _, c in connections do
 		c:Disconnect()
 	end
 end)
 
 expanded[workspace] = true
-gui.Parent = playerGui
+gui.Parent = guiParent
 rebuildTree()
 open()
